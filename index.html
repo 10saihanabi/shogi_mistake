@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>将棋間違い探し - Fun Edition</title>
+    <style>
+        body { font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif; text-align: center; background: #fdf6e3; margin: 0; padding: 20px; color: #5d4037; }
+        #timer-container { position: fixed; top: 10px; left: 10px; background: #8d6e63; color: #fff; padding: 10px; border-radius: 5px; font-size: 18px; z-index: 100; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); }
+        
+        /* クレジット用の控えめなスタイル */
+        .credit { font-size: 12px; color: #8d6e63; text-decoration: none; vertical-align: middle; margin-left: 5px; opacity: 0.7; }
+        .credit:hover { opacity: 1; text-decoration: underline; }
+
+        .board { display: grid; grid-template-columns: repeat(9, 45px); gap: 2px; justify-content: center; margin: 20px auto; width: fit-content; background: #dcb35c; padding: 10px; border: 4px solid #5d4037; border-radius: 8px; box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+        .cell { width: 45px; height: 45px; background: #fff; border: 1px solid #999; display: flex; align-items: center; justify-content: center; font-size: 24px; cursor: pointer; user-select: none; transition: background-color 0.2s; border-radius: 2px; }
+        .gote { transform: rotate(180deg); }
+        
+        @keyframes shake { 0% { transform: translate(1px, 1px) rotate(0deg); } 10% { transform: translate(-1px, -2px) rotate(-1deg); } 100% { transform: translate(1px, -2px) rotate(-1deg); } }
+        .shaking { animation: shake 0.8s infinite; display: inline-block; }
+        .gote.shaking { animation: shake 0.8s infinite; }
+
+        #message { font-weight: bold; font-size: 18px; color: #a0522d; min-height: 2.5em; margin: 10px; }
+        .btn { padding: 12px 24px; font-size: 16px; cursor: pointer; border-radius: 25px; border: none; margin: 8px; font-weight: bold; transition: transform 0.1s; }
+        #startBtn { background: #ff9800; color: white; box-shadow: 0 4px #e68a00; }
+        #hintBtn { background: #795548; color: white; display: none; }
+        #xBtn { background: #000; color: white; text-decoration: none; display: none; align-items: center; justify-content: center; width: fit-content; margin: 15px auto; }
+    </style>
+</head>
+<body>
+    <div id="timer-container">⏱️ タイム: <span id="timer">0.00</span>秒</div>
+    
+    <h1>将棋間違い探し<a href="https://x.com/hanabi7711" target="_blank" class="credit">by はなび</a> <span>🚩</span></h1>
+    
+    <div id="stats">あと <span id="remaining">5</span> 問！</div>
+    <div id="message"></div>
+    <button id="hintBtn" class="btn" onclick="useHint()">💡 ヒントをもらう (+10秒)</button>
+    <div class="board" id="shogiBoard"></div>
+    <button id="startBtn" class="btn" onclick="startGame()">ゲームをはじめる！</button>
+    <a id="xBtn" class="btn" target="_blank">𝕏 結果をシェアする</a>
+
+    <script>
+        const initialBoard = [
+            ["香","桂","銀","金","王","金","銀","桂","香"], ["","飛","","","","","","角",""], ["歩","歩","歩","歩","歩","歩","歩","歩","歩"],
+            ["","","","","","","","",""], ["","","","","","","","",""], ["","","","","","","","",""],
+            ["歩","歩","歩","歩","歩","歩","歩","歩","歩"], ["","角","","","","","","飛",""], ["香","桂","銀","金","玉","金","銀","桂","香"]
+        ];
+        let correctCount = 0, startTime, timerInterval, isGaming = false, mRow, mCol;
+
+        function applyMistake(cell, piece) {
+            const mistakeType = Math.random();
+            if (mistakeType < 0.33) {
+                const angles = ["90deg", "-90deg", "180deg"];
+                const angle = angles[Math.floor(Math.random() * angles.length)];
+                cell.style.transform = cell.classList.contains("gote") ? `rotate(${parseInt(angle)+180}deg)` : `rotate(${angle})`;
+                return piece;
+            } else if (mistakeType < 0.66) {
+                const swapDict = { "金": "全", "銀": "金", "角": "馬", "飛": "龍", "歩": "と", "王": "玉", "玉": "王", "桂": "圭", "香": "杏" };
+                return swapDict[piece] || "金";
+            } else {
+                cell.classList.add("shaking");
+                return piece;
+            }
+        }
+
+        function startGame() {
+            correctCount = 0; isGaming = true;
+            document.getElementById("startBtn").style.display = "none";
+            document.getElementById("xBtn").style.display = "none";
+            document.getElementById("hintBtn").style.display = "inline-block";
+            document.getElementById("message").innerText = "おかしな駒をさがせ！";
+            startTime = Date.now();
+            timerInterval = setInterval(() => { document.getElementById("timer").innerText = ((Date.now() - startTime) / 1000).toFixed(2); }, 10);
+            nextQuestion();
+        }
+
+        function nextQuestion() {
+            if (correctCount >= 5) { finishGame(); return; }
+            document.getElementById("remaining").innerText = 5 - correctCount;
+            const boardElement = document.getElementById("shogiBoard");
+            boardElement.innerHTML = "";
+            mRow = Math.floor(Math.random() * 9);
+            mCol = Math.floor(Math.random() * 9);
+            if (initialBoard[mRow][mCol] === "") { nextQuestion(); return; }
+
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const cell = document.createElement("div");
+                    cell.className = "cell";
+                    if (r < 3) cell.classList.add("gote");
+                    let piece = initialBoard[r][c];
+
+                    if (r === mRow && c === mCol) {
+                        piece = applyMistake(cell, piece);
+                        cell.onclick = () => {
+                            cell.style.backgroundColor = "#ffeb3b";
+                            correctCount++; 
+                            document.getElementById("message").innerText = "技あり！";
+                            setTimeout(nextQuestion, 400);
+                        };
+                    } else {
+                        cell.onclick = () => {
+                            cell.style.backgroundColor = "#ffcdd2";
+                            setTimeout(() => cell.style.backgroundColor = "#fff", 200);
+                            document.getElementById("message").innerText = "それはふつうの駒じゃ";
+                        };
+                    }
+                    cell.innerText = piece;
+                    boardElement.appendChild(cell);
+                }
+            }
+        }
+
+        function finishGame() {
+            isGaming = false; clearInterval(timerInterval);
+            const finalTime = document.getElementById("timer").innerText;
+            const results = ["You win", "お前の勝ちじゃ", "お前には楽すぎる問題じゃったな"];
+            const randomMsg = results[Math.floor(Math.random() * results.length)];
+            
+            document.getElementById("message").innerHTML = `🎊 ${randomMsg}<br>タイム: 【${finalTime}秒】`;
+            document.getElementById("startBtn").style.display = "inline-block";
+            document.getElementById("startBtn").innerText = "もう一度あそぶ";
+            document.getElementById("hintBtn").style.display = "none";
+
+            const xBtn = document.getElementById("xBtn");
+            const tweetText = encodeURIComponent(`【将棋間違い探し】\n${randomMsg}！\n5つの間違いを ${finalTime}秒 で見つけたぞ ✨\n#将棋間違い探し #間違い探し #脳トレ`);
+            const tweetUrl = encodeURIComponent(window.location.href);
+            xBtn.href = `https://twitter.com/intent/tweet?text=${tweetText}&url=${tweetUrl}`;
+            xBtn.style.display = "flex";
+        }
+
+        function useHint() { startTime -= 10000; document.getElementById("message").innerText = `ヒント: ${9-mCol}${"一二三四五六七八九"[mRow]} のあたりを見よ！`; }
+    </script>
+</body>
+</html>
